@@ -1,0 +1,12 @@
+services:
+  vyron:
+    build: .
+    restart: unless-stopped          # auto-restart after a crash; the server recovers PAUSED mid-round
+    ports: ["8000:8000"]
+    environment:
+      VYRON_ADMIN_TOKEN: "change-me-long-random"   # REQUIRED in the cloud
+      VYRON_TEAMS: /app/config/teams.csv
+      # VYRON_DEMO: "12"                           # uncomment to try it with 12 throw-away demo teams
+      # VYRON_ADMIN_IPS: "203.0.113.5"             # optional: only these IPs may use /admin
+    volumes: ["vyron-data:/data"]
+volumes: {vyron-data: {}}

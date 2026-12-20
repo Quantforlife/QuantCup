@@ -1,0 +1,103 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VYRON Exchange</title>
+<style>
+:root{--bg:#10151c;--pn:#18202b;--ln:#2a3544;--tx:#e6edf5;--mu:#8b9bb0;--buy:#3d8bff;--sell:#ff9330;--ok:#37c28a;--bad:#ff5d73}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.35 system-ui,Segoe UI,Arial,sans-serif;display:flex;flex-direction:column;height:100vh}
+#top{display:flex;gap:18px;align-items:center;padding:8px 14px;background:var(--pn);border-bottom:1px solid var(--ln);flex-wrap:wrap}
+#top b{font-size:17px}.k{color:var(--mu);font-size:11px;display:block}.v{font-size:17px;font-variant-numeric:tabular-nums}
+.badge{padding:3px 10px;border-radius:12px;font-weight:700;font-size:12px;background:#334}.LIVE{background:var(--ok);color:#022}.PAUSED{background:#e2c13b;color:#220}.FROZEN{background:var(--bad);color:#200}
+#main{flex:1;display:grid;grid-template-columns:1.5fr 1fr;gap:8px;padding:8px;min-height:0}
+.col{display:flex;flex-direction:column;gap:8px;min-height:0}.pn{background:var(--pn);border:1px solid var(--ln);border-radius:8px;padding:8px;overflow:auto}
+#tabs button{background:none;border:1px solid var(--ln);color:var(--tx);padding:5px 16px;border-radius:6px;font-size:15px;cursor:pointer;margin-right:4px}
+#tabs button.on{background:var(--buy);border-color:var(--buy);color:#fff}
+canvas{width:100%;height:150px;display:block}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:2px 6px;text-align:right}th{color:var(--mu);font-weight:500;font-size:11px}td:first-child,th:first-child{text-align:left}
+.bid{color:var(--buy)}.ask{color:var(--sell)}.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button.go{font-size:20px;font-weight:800;padding:12px;border:0;border-radius:8px;cursor:pointer;color:#fff;width:100%}
+.B{background:var(--buy)}.S{background:var(--sell);color:#210}
+input,select{background:#0c1118;border:1px solid var(--ln);color:var(--tx);padding:6px;border-radius:6px;font-size:15px;width:100%}
+.q button{background:#243044;color:var(--tx);border:0;padding:5px 9px;border-radius:5px;cursor:pointer;margin:2px}
+#bar{padding:6px 14px;background:var(--pn);border-top:1px solid var(--ln);white-space:nowrap;overflow:hidden}
+#bar span{margin-right:30px}.flash{animation:fl 5s}@keyframes fl{0%,60%{background:#ffe08a;color:#221}100%{}}
+#ban{display:none;padding:10px;text-align:center;font-weight:700}#ban.r{display:block;background:var(--bad);color:#200}#ban.n{display:block;background:#e2c13b;color:#220}
+#toast{position:fixed;right:14px;bottom:50px;background:#222c3a;border:1px solid var(--ln);padding:8px 12px;border-radius:8px;display:none;max-width:360px}
+#login{margin:12vh auto;max-width:340px;text-align:center}[title]{cursor:help}
+@media(max-width:900px){#main{grid-template-columns:1fr}}
+</style></head><body>
+<div id="login" style="display:none"><h2>VYRON Exchange</h2><p>Enter your team code from your card</p><input id="tk" maxlength="16" autofocus style="text-align:center;font-size:22px;letter-spacing:4px;text-transform:uppercase"><p><button class="go B" onclick="saveTok()">Connect</button></p></div>
+<div id="app" style="display:none;flex-direction:column;height:100%">
+<div id="top"><b id="tn">-</b><span id="rn" class="v" style="font-size:14px">-</span>
+<span><span class="k">Time left</span><span class="v" id="tm">--:--</span></span>
+<span title="Cash plus positions valued at the public Reference Price"><span class="k">Equity (VC)</span><span class="v" id="eq">-</span></span>
+<span title="Fall from your highest equity so far"><span class="k">Drawdown (VC)</span><span class="v" id="dd">-</span></span>
+<span><span class="k">Round result so far (VC)</span><span class="v" id="pl">-</span></span>
+<span id="st" class="badge" title="LIVE = trading open. FROZEN = your account hit the drawdown limit: orders cancelled, no new trades.">-</span></div>
+<div id="ban"></div>
+<div id="main"><div class="col"><div class="pn"><div id="tabs"></div><canvas id="ch" width="900" height="150"></canvas>
+<div class="row2"><div><table><thead><tr><th>BID size</th><th>BID price</th></tr></thead><tbody id="bids"></tbody></table></div>
+<div><table><thead><tr><th>ASK price</th><th>ASK size</th></tr></thead><tbody id="asks"></tbody></table></div></div>
+<div style="color:var(--mu);margin-top:4px" title="Public price taken from the market-maker's quotes. Used to value your account live. The true value is hidden.">Reference Price: <b id="rp" style="color:var(--tx)">-</b> VC</div></div>
+<div class="pn" style="flex:1"><b>Public trades</b><table><tbody id="tape"></tbody></table></div></div>
+<div class="col"><div class="pn"><div class="row2"><div><span class="k">Quantity</span><input id="qty" type="number" min="1" value="5"><div class="q"><button onclick="q(1)">+1</button><button onclick="q(5)">+5</button><button onclick="q(10)">+10</button><button onclick="qty.value=5">reset</button></div></div>
+<div><span class="k"><label><input type="checkbox" id="lim" style="width:auto" onchange="px.style.display=this.checked?'block':'none'"> Limit price (VC)</label></span><input id="px" type="number" step="0.01" style="display:none"><div id="chk" style="color:var(--mu);font-size:12px;margin-top:6px"></div></div></div>
+<div class="row2" style="margin-top:8px"><button class="go B" onclick="send('buy')">BUY</button><button class="go S" onclick="send('sell')">SELL</button></div></div>
+<div class="pn"><b>Positions</b><table><thead><tr><th>Asset</th><th>Qty</th><th title="From recent fills">Avg price</th><th>Unrealised (VC)</th><th>Limit</th></tr></thead><tbody id="pos"></tbody></table></div>
+<div class="pn" style="flex:1"><b>My orders</b><table><tbody id="ord"></tbody></table><b>My fills</b><table><tbody id="fil"></tbody></table></div></div></div>
+<div id="bar"><b>NEWS </b><span id="nw">-</span></div></div><div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id),V=u=>(u/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}),P=new URLSearchParams(location.search);
+let tok=P.get('t')||sessionStorage.vt||'',ws,S={},asset='A',hist={},book={},rp={},pos={},orders={},fills=[],pend={},acc={},tape=[],tick=0,dur=0,state='idle',frozen=false,retry=500;
+if(P.get('t')){sessionStorage.vt=P.get('t');history.replaceState(null,'',location.pathname)}
+function saveTok(){tok=$('tk').value.trim().toUpperCase();sessionStorage.vt=tok;boot()}
+function boot(){if(!tok){$('login').style.display='block';return}$('login').style.display='none';$('app').style.display='flex';connect()}
+function connect(){ws=new WebSocket((location.protocol=='https:'?'wss://':'ws://')+location.host+'/ws?client=ui&token='+encodeURIComponent(tok));
+ws.onmessage=e=>on(JSON.parse(e.data));ws.onopen=()=>retry=500;
+ws.onclose=ev=>{if(ev.code==4003){sessionStorage.vt=tok='';location.reload();return}banner('Reconnecting...','n');setTimeout(connect,retry=Math.min(retry*1.5,4000))}}
+function toast(t){const x=$('toast');x.textContent=t;x.style.display='block';clearTimeout(x.t);x.t=setTimeout(()=>x.style.display='none',3500)}
+function banner(t,c){const b=$('ban');b.textContent=t;b.className=t?c:''}
+function on(m){switch(m.type){
+case'snapshot':S=m;state=m.state;tick=m.tick;dur=m.duration;$('tn').textContent=m.name+' ('+(m.track=='A'?'Advanced':'Beginner')+')';$('rn').textContent=m.round_name||'No round yet';
+hist=m.rp_hist||{};book=(m.book||{}).books||{};rp=(m.book||{}).rp||{};tape=(m.tape||[]).slice().reverse();orders={};(m.orders||[]).forEach(o=>orders[o.order_id]=o);fills=(m.fills||[]).slice().reverse();
+acc=m.account||{};pos=acc.positions||{};frozen=!!acc.frozen;if(!m.assets.includes(asset))asset=m.assets[0];tabs(m.assets);
+banner(m.notice?'NOTICE: '+m.notice:(frozen?'ACCOUNT FROZEN: '+(acc.reason||''):''),frozen?'r':'n');(m.news||[]).forEach(n=>ticker(n,0));draw();break;
+case'book':book=m.books;rp=m.rp;draw();break;
+case'tape':m.trades.forEach(t=>tape.unshift(t));tape=tape.slice(0,30);drawTape();break;
+case'account':acc=m;pos=m.positions;tick=m.tick;for(const a in rp){(hist[a]=hist[a]||[]).push(rp[a]);if(hist[a].length>300)hist[a].shift()}draw();break;
+case'ack':if(m.status=='resting'){const p=pend[m.cid];if(p)orders[m.order_id]={order_id:m.order_id,asset:p.asset,side:p.side,price:p.price,rem:m.remaining}}
+else if(m.status=='cancelled'){delete orders[m.order_id]}drawOrders();break;
+case'reject':toast(m.code+': '+m.message);break;
+case'fill':fills.unshift(m);fills=fills.slice(0,40);if(orders[m.order_id]){orders[m.order_id].rem-=m.qty;if(orders[m.order_id].rem<=0)delete orders[m.order_id]}drawOrders();toast((m.side=='buy'?'Bought ':'Sold ')+m.qty+' '+m.asset+' @ '+V(m.price));break;
+case'news':ticker(m,1);break;
+case'round':state=m.state;dur=m.duration;tick=m.tick;$('rn').textContent=m.name||'';break;
+case'notice':banner(m.text?'NOTICE: '+m.text:(frozen?'ACCOUNT FROZEN':''),m.text?'n':'r');break;
+case'frozen':frozen=true;orders={};banner('ACCOUNT FROZEN: '+m.reason,'r');break;
+case'unfrozen':frozen=false;banner('','');break;
+case'reject_auth':break}head()}
+function ticker(n,f){const s=document.createElement('span');s.textContent='['+Math.floor(n.tick/60)+':'+String(n.tick%60).padStart(2,'0')+'] '+n.headline;if(f)s.className='flash';$('nw').prepend(s)}
+function tabs(as){$('tabs').innerHTML=as.map(a=>`<button class="${a==asset?'on':''}" onclick="asset='${a}';tabs(S.assets);draw()">${a}</button>`).join('')}
+function head(){const left=Math.max(0,dur-tick);$('tm').textContent=state=='running'||state=='paused'?String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0'):'--:--';
+$('eq').textContent=acc.equity!=null?V(acc.equity):'-';$('dd').textContent=acc.drawdown!=null?V(acc.drawdown):'-';$('pl').textContent=acc.equity!=null&&S.start_cash?V(acc.equity-S.start_cash):'-';
+const st=frozen?'FROZEN':state=='running'?'LIVE':state=='paused'?'PAUSED':state.toUpperCase();$('st').textContent=st;$('st').className='badge '+st}
+function draw(){head();const b=book[asset]||{b:[],a:[]};
+$('bids').innerHTML=b.b.slice(0,5).map(l=>`<tr><td class=bid>${l[1]}</td><td class=bid>${V(l[0])}</td></tr>`).join('');
+$('asks').innerHTML=b.a.slice(0,5).map(l=>`<tr><td class=ask>${V(l[0])}</td><td class=ask>${l[1]}</td></tr>`).join('');
+$('rp').textContent=rp[asset]?V(rp[asset]):'-';drawTape();drawOrders();chart();check()}
+function drawTape(){$('tape').innerHTML=tape.filter(t=>t.a==asset).slice(0,12).map(t=>`<tr><td>${t.a}</td><td>${V(t.p)}</td><td>${t.q}</td></tr>`).join('')}
+const avg={};function avgs(){const a={};[...fills].reverse().forEach(f=>{const s=f.side=='buy'?1:-1,c=a[f.asset]||{q:0,v:0};if(c.q*s>=0){c.v+=f.price*f.qty;c.q+=s*f.qty}else{const k=Math.min(f.qty,Math.abs(c.q));const per=c.v/Math.abs(c.q);c.v-=per*k;c.q+=s*k;const r=f.qty-k;if(r){c.v=f.price*r;c.q=s*r}}a[f.asset]=c});return a}
+function drawOrders(){const A=avgs();$('pos').innerHTML=(S.assets||[]).map(a=>{const q=pos[a]||0,c=A[a],av=c&&c.q?c.v/Math.abs(c.q):null,u=av&&rp[a]?(rp[a]-av)*q:null;return`<tr><td>${a}</td><td>${q}</td><td>${av?V(av):'-'}</td><td>${u!=null?V(u):'-'}</td><td>&plusmn;${(S.limits[a]||{}).pos}</td></tr>`}).join('');
+$('ord').innerHTML=Object.values(orders).map(o=>`<tr><td>${o.asset}</td><td class=${o.side=='buy'?'bid':'ask'}>${o.side}</td><td>${o.rem}</td><td>${V(o.price)}</td><td><button onclick="cancel('${o.order_id}')">cancel</button></td></tr>`).join('')||'<tr><td style=color:var(--mu)>no open orders</td></tr>';
+$('fil').innerHTML=fills.slice(0,8).map(f=>`<tr><td>${f.asset}</td><td class=${f.side=='buy'?'bid':'ask'}>${f.side}</td><td>${f.qty}</td><td>${V(f.price)}</td></tr>`).join('')}
+function chart(){const c=$('ch'),x=c.getContext('2d'),h=hist[asset]||[];x.clearRect(0,0,c.width,c.height);if(h.length<2)return;
+const mn=Math.min(...h),mx=Math.max(...h),r=Math.max(mx-mn,20);x.strokeStyle='#3d8bff';x.lineWidth=2;x.beginPath();
+h.forEach((v,i)=>{const X=i*(c.width/(h.length-1)),Y=c.height-8-(v-mn)/r*(c.height-16);i?x.lineTo(X,Y):x.moveTo(X,Y)});x.stroke();
+x.fillStyle='#8b9bb0';x.font='12px sans-serif';x.fillText(V(mx),4,12);x.fillText(V(mn),4,c.height-2)}
+function check(){const n=+$('qty').value,side=null,lim=(S.limits||{})[asset];if(!lim)return;const q=pos[asset]||0;
+let t=[];if(!(n>=1&&n<=lim.maxq))t.push('max order '+lim.maxq);if(Math.abs(q+n)>lim.pos)t.push('BUY would breach position limit');if(Math.abs(q-n)>lim.pos)t.push('SELL would breach position limit');
+$('chk').style.color=t.length?'var(--bad)':'var(--mu)';$('chk').textContent=t.length?t.join(' / '):'Worst case after BUY: '+(q+n)+' | after SELL: '+(q-n)}
+$('qty')&&$('qty').addEventListener('input',check);
+function q(n){qty.value=(+qty.value||0)+n;check()}
+let cn=0;function send(side){if(!ws||ws.readyState!=1)return;const lim=$('lim').checked,cid='c'+Date.now().toString(36)+(cn++);
+const m={op:'place',cid,asset,side,type:lim?'limit':'market',qty:Math.round(+qty.value)};if(lim){m.price=Math.round(+px.value*100)}pend[cid]={asset,side,price:m.price};ws.send(JSON.stringify(m))}
+function cancel(id){ws.send(JSON.stringify({op:'cancel',order_id:id}))}
+const qty=$('qty'),px=$('px');boot();setInterval(()=>{if(state=='running'&&!frozen&&0)tick++;head()},1000);
+</script></body></html>

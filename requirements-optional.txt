@@ -1,0 +1,3 @@
+orjson      # ~3x faster JSON (auto-detected)
+segno       # QR codes on printed team cards
+pytest      # run the test suite

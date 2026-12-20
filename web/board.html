@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VYRON Leaderboard</title>
+<style>
+:root{--bg:#0b1017;--pn:#141c27;--tx:#f1f5fa;--mu:#8b9bb0;--buy:#3d8bff;--sell:#ff9330;--bad:#ff5d73}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:20px/1.3 system-ui,Segoe UI,Arial,sans-serif;height:100vh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 28px;background:var(--pn);font-size:30px;font-weight:800}
+#tm{font-variant-numeric:tabular-nums;font-size:42px;color:var(--sell)}#ban{display:none;text-align:center;padding:10px;font-size:26px;font-weight:800}
+#ban.f{display:block;background:var(--bad);color:#200}#ban.n{display:block;background:#e2c13b;color:#220}
+main{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:22px;padding:18px 28px;min-height:0;overflow:hidden}
+h2{margin:0 0 8px;font-size:26px;color:var(--buy)}h2.a{color:var(--sell)}
+.r{display:grid;grid-template-columns:50px 36px 1fr 150px 90px;gap:8px;padding:6px 10px;border-bottom:1px solid #223;align-items:center;transition:opacity .6s}
+.r .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r small{color:var(--mu);display:block;font-size:14px}.up{color:#3ad18c}.dn{color:var(--bad)}
+.s{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}.fr{color:var(--bad);font-size:14px}.hide{opacity:0}
+footer{padding:10px 28px;background:var(--pn);font-size:22px;white-space:nowrap;overflow:hidden}footer span{margin-right:50px}
+</style></head><body>
+<header><span id="rn">VYRON Quant Cup</span><span id="tm">--:--</span></header><div id="ban"></div>
+<main><section><h2>Beginner</h2><div id="B"></div></section><section><h2 class="a">Advanced</h2><div id="A"></div></section></main><footer id="nw">&nbsp;</footer>
+<script>
+const $=id=>document.getElementById(id);let B={},st='',tick=0,dur=0,revealing=false,notice='';
+function row(r,col){const m=r.move>0?'<span class=up>&#9650;'+r.move+'</span>':r.move<0?'<span class=dn>&#9660;'+(-r.move)+'</span>':'';
+return`<div class="r" data-t="${r.team}"><b>${r.rank}</b><span>${m}</span><span class=n>${r.name}<small>${r.college||''}${r.status!='active'?' <span class=fr>'+r.status.toUpperCase()+'</span>':''}</small></span><span class=s>${r.score.toFixed(2)}</span><span class=s>${(+r.pts).toFixed(1)} pts</span></div>`}
+function render(){if(revealing)return;for(const t of['B','A'])$(t).innerHTML=((B.tracks||{})[t]||[]).map(r=>row(r)).join('')
+$('rn').textContent=B.round_name?'VYRON Quant Cup - '+B.round_name:'VYRON Quant Cup';
+const left=Math.max(0,(B.duration||0)-(B.tick||0));$('tm').textContent=B.state=='running'||B.state=='paused'?(B.state=='paused'?'PAUSED ':'')+String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0'):'';
+const b=$('ban');if(B.frozen&&B.state=='running'){b.className='f';b.textContent='BOARD FROZEN: TEAMS ARE TRADING BLIND'}else if(notice){b.className='n';b.textContent=notice}else{b.className='';b.textContent=''}}
+function reveal(m,total){revealing=true;for(const t of['B','A']){const rows=(m.tracks[t]||[]);const n=rows.length;
+$(t).innerHTML=rows.slice().reverse().map((r,i)=>total?`<div class="r hide" id="rv${t}${i}"><b>${r.rank}</b><span></span><span class=n>${r.name}<small>${r.college||''}</small></span><span class=s>${r.total.toFixed(2)}</span><span class=s>${r.trading.toFixed(1)}+${r.memo}</span></div>`
+:`<div class="r hide" id="rv${t}${i}"><b>${n-i}</b><span></span><span class=n>${r.name}<small>${r.college||''}</small></span><span class=s>${r.score.toFixed(2)}</span><span class=s>${(+r.pts).toFixed(1)} pts</span></div>`).join('');
+rows.forEach((r,i)=>setTimeout(()=>{const e=$('rv'+t+(n-1-i));if(e)e.classList.remove('hide')},800+i*1400))}
+setTimeout(()=>revealing=false,800+Math.max(...['B','A'].map(t=>(m.tracks[t]||[]).length))*1400+8000)}
+function connect(){const ws=new WebSocket((location.protocol=='https:'?'wss://':'ws://')+location.host+'/ws/board');
+ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.type=='board'){B=m;render()}else if(m.type=='reveal'){const t={};for(const k in m.tracks)t[k]=m.tracks[k].map((r,i,a)=>({...r}));reveal({tracks:t},false)}
+else if(m.type=='reveal_total'){reveal({tracks:m.tracks},true)}else if(m.type=='news'){const s=document.createElement('span');s.textContent=m.headline;$('nw').prepend(s)}
+else if(m.type=='notice'){notice=m.text;render()}else if(m.type=='round'){B.state=m.state;B.tick=m.tick;B.duration=m.duration;render()}};
+ws.onclose=()=>setTimeout(connect,1500)}connect();
+</script></body></html>

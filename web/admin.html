@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VYRON Admin</title>
+<style>
+body{margin:0;background:#10151c;color:#e6edf5;font:14px system-ui,Arial,sans-serif;padding:12px}h3{margin:14px 0 6px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}.p{background:#18202b;border:1px solid #2a3544;border-radius:8px;padding:10px;overflow:auto;max-height:460px}
+button,input,select{background:#243044;color:#e6edf5;border:1px solid #344;border-radius:6px;padding:6px 10px;margin:2px;font-size:14px}button{cursor:pointer}button:hover{background:#31405a}
+.d{background:#7a2030}table{width:100%;border-collapse:collapse}td,th{padding:3px 6px;text-align:left;border-bottom:1px solid #223}
+.ok{color:#37c28a}.am{color:#e2c13b}.rd{color:#ff5d73}#msg{color:#e2c13b;min-height:20px}pre{margin:0;font-size:12px;white-space:pre-wrap}
+</style></head><body>
+<div id="login"><b>Admin token:</b> <input id="t" type="password" size="24"><button onclick="go()">Enter</button></div>
+<div id="ui" style="display:none"><h2 style="margin:0">VYRON operator console <span id="rs" style="font-size:16px"></span></h2><div id="msg"></div>
+<div class="p" style="max-height:none"><b>Round</b> <select id="rd"></select><button onclick="op('prepare',{round:rd.value})">Prepare</button>
+<button onclick="op('start',{waive:wv.checked})">Start</button><label><input type="checkbox" id="wv"> waive "all teams connected"</label>
+<button onclick="op('pause')">Pause</button><button onclick="op('resume')">Resume</button><button class="d" onclick="endr()">End round now</button>
+<button onclick="op('reveal')">Reveal board</button><button onclick="op('reveal_total')">Reveal totals</button>
+<br><input id="nt" maxlength="140" size="50" placeholder="Notice banner (max 140 chars)"><button onclick="op('notice',{text:nt.value})">Show</button><button onclick="op('notice',{text:''})">Clear</button></div>
+<div class="g"><div><h3>Health</h3><div class="p" id="hp"></div><h3>Log</h3><div class="p"><pre id="lg"></pre></div></div>
+<div><h3>Teams</h3><div class="p"><table id="tt"></table></div><h3>Standings</h3><div class="p"><div id="sd"></div></div></div></div></div>
+<script>
+const $=id=>document.getElementById(id);let T=sessionStorage.at||'';if(T)show();
+function go(){T=$('t').value;sessionStorage.at=T;show()}
+function show(){$('login').style.display='none';$('ui').style.display='block';poll();setInterval(poll,1000)}
+async function api(u,o){const r=await fetch(u,{...o,headers:{'x-admin-token':T,'content-type':'application/json'}});if(r.status==401){sessionStorage.at='';location.reload()}return r.json()}
+async function op(op,args={}){const r=await api('/api/admin/op',{method:'POST',body:JSON.stringify({op,args})});$('msg').textContent=r.ok?'':'ERROR: '+(r.error||JSON.stringify(r))}
+function endr(){if(prompt('Type END to end the round now')=='END')op('end',{confirm:'END'})}
+function team(t,o,x){const r=prompt(o=='dq'?'Type the team name to disqualify: '+x.name:'Reason required')||'';if(o=='dq')op('dq',{team:t,confirm:r,reason:prompt('Reason')||''});else op(o,{team:t,reason:r})}
+function memo(t){const p=prompt('Memo points (0-20) for '+t);if(p!==null)op('memo',{team:t,points:+p})}
+let S={};
+async function poll(){S=await api('/api/admin/state');if(!S.round)return;const r=S.round,h=S.health;
+$('rs').textContent=`${r.state.toUpperCase()} ${r.id||''} ${r.name} ${Math.floor(r.tick/60)}:${String(r.tick%60).padStart(2,'0')}/${Math.floor(r.duration/60)}:00`;
+if(!$('rd').options.length)$('rd').innerHTML=S.rounds.map(x=>`<option>${x}</option>`).join('');
+const c=(v,a,b)=>v<a?'ok':v<b?'am':'rd';
+$('hp').innerHTML=`<table><tr><td>Connected teams</td><td>${h.connected}/${S.teams.length}</td></tr><tr><td>Orders/s (5 s avg)</td><td>${h.orders_per_s}</td></tr>
+<tr><td>Engine tick time</td><td class=${c(h.tick_ms,50,250)}>${h.tick_ms} ms</td></tr><tr><td>Event-loop lag</td><td class=${c(h.loop_lag_ms,100,250)}>${h.loop_lag_ms} ms</td></tr>
+<tr><td>Disk free</td><td class=${h.disk_free_mb>500?'ok':h.disk_free_mb>100?'am':'rd'}>${h.disk_free_mb} MB</td></tr><tr><td>Last snapshot</td><td class=${h.last_snapshot_s==null||h.last_snapshot_s<15?'ok':'rd'}>${h.last_snapshot_s==null?'-':h.last_snapshot_s+' s ago'}</td></tr>
+<tr><td>Projector boards</td><td>${h.boards}</td></tr><tr><td>Market-maker inventory</td><td>${Object.entries(h.mm_inventory).map(([k,v])=>k+': '+Object.entries(v).map(([a,q])=>a+' '+q).join(' ')).join('<br>')}</td></tr>
+<tr><td>Recovery</td><td class=${h.recovered.mid_round||h.recovered.diverged.length?'am':'ok'}>${h.recovered.mid_round?'recovered mid-round':'clean start'}${h.recovered.diverged.length?' DIVERGED '+h.recovered.diverged:''}</td></tr></table>`;
+$('lg').textContent=S.log.slice().reverse().join('\n');
+$('tt').innerHTML='<tr><th>Team</th><th>Track</th><th>Status</th><th>Conn</th><th></th></tr>'+S.teams.map(t=>`<tr><td>${t.name}<br><small>${t.id}</small></td><td>${t.track}${t.pod}</td><td class=${t.status!='active'||t.frozen?'rd':'ok'}>${t.frozen?'FROZEN':t.status}</td><td class=${t.conn.length?'ok':'rd'}>${t.conn.join('+')||'offline'}</td>
+<td><button onclick='team("${t.id}","freeze",{})'>freeze</button><button onclick='team("${t.id}","unfreeze",{})'>unfreeze</button><button onclick='op("kick",{team:"${t.id}",reason:"operator"})'>kick</button><button onclick='memo("${t.id}")'>memo</button><button class=d onclick='team("${t.id}","dq",${JSON.stringify({name:t.name})})'>DQ</button></td></tr>`).join('');
+$('sd').innerHTML=Object.entries(S.standings).map(([k,rows])=>`<b>${k=='A'?'Advanced':'Beginner'}</b><table>${rows.map(r=>`<tr><td>${r.rank}</td><td>${r.name}</td><td>${r.trading}</td><td>memo ${r.memo}</td><td><b>${r.total}</b></td></tr>`).join('')}</table>`).join('')}
+</script></body></html>
